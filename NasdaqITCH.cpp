@@ -42,10 +42,16 @@ int main() {
 
     const char msg_type = map[2];
     switch (msg_type) {
-      case 'S': {
+      case 'S': { // System Event Message
         assert(msg_size == 12);
         std::string_view msg(map + 2, msg_size);
-        NasdaqITCH::parse_system_event_msg(msg, msg_size);
+        NasdaqITCH::process_msg<NasdaqITCH::SystemEventMsg>(msg, msg_size);
+        break;
+      }
+      case 'R': { // Stock Directory Message
+        assert(msg_size == 39); 
+        std::string_view msg(map + 2, msg_size);
+        NasdaqITCH::process_msg<NasdaqITCH::StockDirectoryMsg>(msg, msg_size);
         break;
       }
       default:
@@ -82,13 +88,14 @@ int main() {
   return 0;
 }
 
-void NasdaqITCH::parse_system_event_msg(std::string_view msg, const std::size_t nbytes) {
-  SystemEventMsg sys_event_msg{};
-  std::memcpy(&sys_event_msg, msg.data(), nbytes);
+template<typename MsgType>
+void NasdaqITCH::process_msg(std::string_view msg, std::size_t nbytes) {
+  MsgType incoming_msg{};
+  std::memcpy(&incoming_msg, msg.data(), nbytes);
 
-  std::println("msg_type: {}", sys_event_msg.msg_type);
-  std::println("stock_locate: {}", sys_event_msg.stock_locate());
-  std::println("tracking_num: {}", sys_event_msg.tracking_num());
-  std::println("timestamp: {}", sys_event_msg.timestamp());
-  std::println("event_code: {}", sys_event_msg.event_code);
+  if constexpr (std::is_same_v<MsgType, NasdaqITCH::SystemEventMsg>) {
+    std::println("Got a system event msg");
+  } else {
+    std::println("Different message type");
+  }
 }
