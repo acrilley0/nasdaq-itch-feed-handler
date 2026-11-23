@@ -77,12 +77,15 @@ void NasdaqITCH::process_msg(std::string_view msg, const std::size_t nbytes) {
   std::memcpy(&incoming_msg, msg.data(), nbytes);
 
   if constexpr (std::is_same_v<MsgType, NasdaqITCH::SystemEventMsg>) {
-    std::println("Got a system event msg");
   } else if constexpr (std::is_same_v<MsgType, NasdaqITCH::StockDirectoryMsg>) {
     std::println("MsgType: {}", incoming_msg.msg_type);
     std::println("Stock: {}", incoming_msg.stock_sym());
     std::println("Market Category: {}", incoming_msg.market_category);
     std::println("Issue Class: {}", incoming_msg.issue_class);
     std::println("Inverse Indicator: {}", incoming_msg.inverse_indicator);
+    std::println("Tracking Number: {}", incoming_msg.tracking_num.get());
+    u64 time = incoming_msg.timestamp.get();
+    auto hhmmss = time_ns_to_hhmmss(time);
+    std::println("{} {} {}\n", hhmmss.hours(), hhmmss.minutes(), hhmmss.seconds());
   }
 }

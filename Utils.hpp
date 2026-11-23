@@ -3,6 +3,7 @@
 #include <array>
 #include <concepts>
 #include <cstddef>
+#include <chrono>
 
 using u8  = uint8_t;
 using u16 = uint16_t;
@@ -32,3 +33,8 @@ using be16 = BigEndian<u16>;
 using be32 = BigEndian<u32>;
 using be64 = BigEndian<u64>;
 using be48 = BigEndian<u64, 6>;   // ITCH timestamps: 6 bytes
+
+std::chrono::hh_mm_ss<std::chrono::nanoseconds> time_ns_to_hhmmss(u64 ns_since_midnight) {
+  std::chrono::nanoseconds chrono_ns_since_midnight{ns_since_midnight};
+  return std::chrono::hh_mm_ss<std::chrono::nanoseconds>{chrono_ns_since_midnight};
+}

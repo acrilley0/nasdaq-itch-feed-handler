@@ -34,7 +34,7 @@ namespace NasdaqITCH {
     char      msg_type; // 'R'
     be16      stock_locate;
     be16      tracking_num;
-    be48      timestamp_be;
+    be48      timestamp;
     char      stock[8];
     char      market_category;
     char      financial_status_indicator;
@@ -61,7 +61,7 @@ namespace NasdaqITCH {
     char      msg_type; // 'H'
     be16      stock_locate;
     be16      tracking_num;
-    std::byte timestamp_be[6];
+    be48      timestamp;
     char      stock[8];
     char      trading_state;
     u8        reserved; // Currently unused field
@@ -73,7 +73,7 @@ namespace NasdaqITCH {
     char      msg_type; // 'A'
     be16      stock_locate;
     be16      tracking_num;
-    std::byte timestamp_be[6];
+    be48      timestamp;
     be64      order_reference_num;
     char      buy_sell_indic;
     be32      num_shares;
