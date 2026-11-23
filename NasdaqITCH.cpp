@@ -1,3 +1,4 @@
+#include <cmath>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <fcntl.h>
@@ -32,7 +33,6 @@ int main() {
     return 1;
   }
 
-  u8 count = 0;
   while (true) {
     std::string_view size_str_view(map, 2);
     u16 msg_size = 0;
@@ -40,62 +40,49 @@ int main() {
     msg_size = std::byteswap(msg_size);
     if (!msg_size) { break; }
 
-    const char msg_type = map[2];
+    const auto msg_type = static_cast<NasdaqITCH::MsgType>(map[2]);
     switch (msg_type) {
-      case 'S': { // System Event Message
+      case NasdaqITCH::MsgType::SYSTEM_EVENT_MSG: { // System Event Message
         assert(msg_size == 12);
         std::string_view msg(map + 2, msg_size);
         NasdaqITCH::process_msg<NasdaqITCH::SystemEventMsg>(msg, msg_size);
         break;
       }
-      case 'R': { // Stock Directory Message
+      case NasdaqITCH::MsgType::STOCK_DIRECTORY_MSG: { // Stock Directory Message
         assert(msg_size == 39); 
         std::string_view msg(map + 2, msg_size);
         NasdaqITCH::process_msg<NasdaqITCH::StockDirectoryMsg>(msg, msg_size);
         break;
       }
       default:
-        std::printf("Unknown message type received: %c\n", msg_type);
+#ifndef NDEBUG
+        // std::println("Unknown message type received: {}", NasdaqITCH::msg_type_to_string(msg_type));
+#endif
         close(fd);
         // FIXME: What else should happen in this case?
         break;
     }
 
-    count++;
-    if (count == 2) { break; }
-
     map += msg_size + 2; // Move the pointer forward by the size of the message that we just processed
     // break; // FIXME: This is temporary so that I only process the first msg right now (which is a System Event Message)
   }
-
-
-  // THIS ALL WORKS, NEED TO TRANSFER IT TO THE LOOP
-  // std::string_view size_str_view(map, 2);
-  // u16 value = 0;
-  // std::memcpy(&value, size_str_view.data(), sizeof(u16));
-  //
-  // u16 size = std::byteswap(value);
-  // std::println("Size of msg: {}", size);
-  //
-  // std::string_view stock_locate_bytes(map + 2, 12);
-  // NasdaqITCH::StockLocateMsg stock_locate_msg{};
-  // std::memcpy(&stock_locate_msg, stock_locate_bytes.data(), sizeof(stock_locate_msg));
-  //
-  // std::println("Msg Type: {}", stock_locate_msg.msg_type);
-  // std::println("Stock Locate: {}", std::byteswap(stock_locate_msg.stock_locate));
 
   munmap((void *)base, file_info.st_size);
   return 0;
 }
 
 template<typename MsgType>
-void NasdaqITCH::process_msg(std::string_view msg, std::size_t nbytes) {
+void NasdaqITCH::process_msg(std::string_view msg, const std::size_t nbytes) {
   MsgType incoming_msg{};
   std::memcpy(&incoming_msg, msg.data(), nbytes);
 
   if constexpr (std::is_same_v<MsgType, NasdaqITCH::SystemEventMsg>) {
     std::println("Got a system event msg");
-  } else {
-    std::println("Different message type");
+  } else if constexpr (std::is_same_v<MsgType, NasdaqITCH::StockDirectoryMsg>) {
+    std::println("MsgType: {}", incoming_msg.msg_type);
+    std::println("Stock: {}", incoming_msg.stock_sym());
+    std::println("Market Category: {}", incoming_msg.market_category);
+    std::println("Issue Class: {}", incoming_msg.issue_class);
+    std::println("Inverse Indicator: {}", incoming_msg.inverse_indicator);
   }
 }

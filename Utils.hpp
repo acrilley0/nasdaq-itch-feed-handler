@@ -1,7 +1,34 @@
 #include <cstdint>
 #include <cstring>
+#include <array>
+#include <concepts>
+#include <cstddef>
 
 using u8  = uint8_t;
 using u16 = uint16_t;
 using u32 = uint32_t;
 using u64 = uint64_t;
+
+// std::unsigned_integral means that this template accepts an unsigned int of any width, i.e. u16, u32, etc.
+template <std::unsigned_integral T, std::size_t N = sizeof(T)>
+struct BigEndian {
+  static_assert(N <= sizeof(T));
+  std::array<std::byte, N> raw;
+
+  constexpr T get() const {
+    T v = 0;
+    for (std::size_t i = 0; i < N; ++i)
+      // raw is a byte of all 0s, so we are bitwise ORing which is just inserting
+      // each byte that we come across into the slot, then going to the next byte
+      v = (v << 8) | static_cast<T>(raw[i]);
+    return v;
+  }
+  // Note that this is just 'operator' with no specified operator after it,
+  // so this will give us the conversion without any extra syntax
+  constexpr operator T() const { return get(); }  // lets you write: u32 p = msg.price; and the conversion happens implicitly
+};
+
+using be16 = BigEndian<u16>;
+using be32 = BigEndian<u32>;
+using be64 = BigEndian<u64>;
+using be48 = BigEndian<u64, 6>;   // ITCH timestamps: 6 bytes

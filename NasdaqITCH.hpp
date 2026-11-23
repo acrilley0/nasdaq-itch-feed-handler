@@ -5,35 +5,40 @@
 
 namespace NasdaqITCH {
 
+  enum class MsgType : char {
+    SYSTEM_EVENT_MSG     = 'S',
+    STOCK_DIRECTORY_MSG  = 'R',
+    STOCK_TRADING_ACTION = 'H',
+  };
+
+  constexpr std::string_view msg_type_to_string(const MsgType t) {
+    switch (t) {
+      case MsgType::SYSTEM_EVENT_MSG:     return "System Event";
+      case MsgType::STOCK_DIRECTORY_MSG:  return "Stock Directory";
+      case MsgType::STOCK_TRADING_ACTION: return "Stock Trading Action";
+    }
+    return "Unknown message type received";
+  }
+
+
   struct __attribute__((__packed__)) SystemEventMsg {
     char      msg_type; // 'S'
-    u16       stock_locate_be; // Always 0
-    u16       tracking_num_be;
-    std::byte timestamp_be[6]; // FIXME: This is supposed to be an int
+    be16      stock_locate; // Always 0
+    be16      tracking_num;
+    be48      timestamp;
     char      event_code;
-
-    // Member functions to byteswap the fields that need it. Note that
-    // The struct is still 12 bytes because of the fields above. These
-    // member functions do not make the struct any larger in this case.
-    u16 stock_locate() const { return std::byteswap(stock_locate_be); }
-    u16 tracking_num() const { return std::byteswap(tracking_num_be); }
-    u64 timestamp() const {
-      u64 ts = 0;
-      std::memcpy(reinterpret_cast<char*>(&ts) + 2, timestamp_be, 6);
-      return std::byteswap(ts);
-    }
   };
   static_assert(sizeof(SystemEventMsg) == 12);
 
   struct __attribute__((__packed__)) StockDirectoryMsg {
     char      msg_type; // 'R'
-    u16       stock_locate_be;
-    u16       tracking_num_be;
-    std::byte timestamp_be[6];
+    be16      stock_locate;
+    be16      tracking_num;
+    be48      timestamp_be;
     char      stock[8];
     char      market_category;
     char      financial_status_indicator;
-    u32       round_lot_size_be;
+    be32      round_lot_size;
     char      round_lots_only;
     char      issue_class;
     char      issue_sub_type[2];
@@ -42,21 +47,41 @@ namespace NasdaqITCH {
     char      ipo_flag;
     char      luld_reference_price_tier;
     char      etp_flag;
-    u32       etp_leverage_factor_be;
+    be32      etp_leverage_factor;
     char      inverse_indicator;
 
-    u16 stock_locate() const { return std::byteswap(stock_locate_be); }
-    u16 tracking_num() const { return std::byteswap(tracking_num_be); }
-    u64 timestamp() const {
-      u64 ts = 0;
-      std::memcpy(reinterpret_cast<char*>(&ts) + 2, timestamp_be, 6);
-      return std::byteswap(ts);
+    std::string_view stock_sym() const {
+      std::string_view sv(stock, sizeof(stock));
+      return sv.substr(0, sv.find_last_not_of(' ') + 1);
     }
-    u32 round_lot_size() const { return std::byteswap(round_lot_size_be); }
-    u32 etp_leverage_factor() const { return std::byteswap(etp_leverage_factor_be); }
   };
   static_assert(sizeof(StockDirectoryMsg) == 39);
 
+  struct __attribute((__packed__)) StockTradingActionMsg {
+    char      msg_type; // 'H'
+    be16      stock_locate;
+    be16      tracking_num;
+    std::byte timestamp_be[6];
+    char      stock[8];
+    char      trading_state;
+    u8        reserved; // Currently unused field
+    char      reason[4];
+  };
+  static_assert(sizeof(StockTradingActionMsg) == 25);
+
+  struct __attribute__((__packed__)) AddOrderMsg {
+    char      msg_type; // 'A'
+    be16      stock_locate;
+    be16      tracking_num;
+    std::byte timestamp_be[6];
+    be64      order_reference_num;
+    char      buy_sell_indic;
+    be32      num_shares;
+    char      stock[8];
+    be32      price;
+  };
+  static_assert(sizeof(AddOrderMsg) == 36);
+
   template<typename T>
-    void process_msg(std::string_view msg, std::size_t nbytes);
+    void process_msg(std::string_view msg, const std::size_t nbytes);
 };
