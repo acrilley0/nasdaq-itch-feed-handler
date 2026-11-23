@@ -54,6 +54,11 @@ int main() {
         NasdaqITCH::process_msg<NasdaqITCH::StockDirectoryMsg>(msg, msg_size);
         break;
       }
+      case NasdaqITCH::MsgType::ADD_ORDER_MSG: {
+        assert(msg_size == 36);
+        std::string_view msg(map + 2, msg_size);
+        NasdaqITCH::process_msg<NasdaqITCH::AddOrderMsg>(msg, msg_size);
+      }
       default:
 #ifndef NDEBUG
         // std::println("Unknown message type received: {}", NasdaqITCH::msg_type_to_string(msg_type));
@@ -83,9 +88,14 @@ void NasdaqITCH::process_msg(std::string_view msg, const std::size_t nbytes) {
     std::println("Market Category: {}", incoming_msg.market_category);
     std::println("Issue Class: {}", incoming_msg.issue_class);
     std::println("Inverse Indicator: {}", incoming_msg.inverse_indicator);
-    std::println("Tracking Number: {}", incoming_msg.tracking_num.get());
+    std::println("Tracking Number: {}\n", incoming_msg.tracking_num.get());
     u64 time = incoming_msg.timestamp.get();
     auto hhmmss = time_ns_to_hhmmss(time);
     std::println("{} {} {}\n", hhmmss.hours(), hhmmss.minutes(), hhmmss.seconds());
+  } else if constexpr (std::is_same_v<MsgType, NasdaqITCH::AddOrderMsg>) {
+    std::println("Stock: {}", incoming_msg.stock);
+    std::println("Price: {}", incoming_msg.price.get());
+    std::println("Shares: {}", incoming_msg.num_shares.get());
+    std::println("Order Ref Num: {}\n", incoming_msg.order_reference_num.get());
   }
 }

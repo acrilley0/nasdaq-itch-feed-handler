@@ -6,16 +6,18 @@
 namespace NasdaqITCH {
 
   enum class MsgType : char {
-    SYSTEM_EVENT_MSG     = 'S',
-    STOCK_DIRECTORY_MSG  = 'R',
-    STOCK_TRADING_ACTION = 'H',
+    SYSTEM_EVENT_MSG         = 'S',
+    STOCK_DIRECTORY_MSG      = 'R',
+    STOCK_TRADING_ACTION_MSG = 'H',
+    ADD_ORDER_MSG            = 'A',
   };
 
   constexpr std::string_view msg_type_to_string(const MsgType t) {
     switch (t) {
-      case MsgType::SYSTEM_EVENT_MSG:     return "System Event";
-      case MsgType::STOCK_DIRECTORY_MSG:  return "Stock Directory";
-      case MsgType::STOCK_TRADING_ACTION: return "Stock Trading Action";
+      case MsgType::SYSTEM_EVENT_MSG:         return "System Event";
+      case MsgType::STOCK_DIRECTORY_MSG:      return "Stock Directory";
+      case MsgType::STOCK_TRADING_ACTION_MSG: return "Stock Trading Action";
+      case MsgType::ADD_ORDER_MSG:            return "Add Order";
     }
     return "Unknown message type received";
   }
