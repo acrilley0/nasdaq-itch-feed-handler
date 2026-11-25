@@ -1,7 +1,6 @@
 #pragma once
 
 #include "Book.hpp"
-#include <bit>
 #include <cassert>
 #include <string_view>
 

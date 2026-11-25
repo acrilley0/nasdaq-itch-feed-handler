@@ -100,6 +100,8 @@ void NasdaqITCH::process_msg(std::unordered_map<std::string,OrderBook>& books,
     if (!inserted)
       std::println("Failed to insert book");
 #endif
+    book.init_security_ref_info(incoming_msg);
+    book.print_book_curr_state(seq_num, BookUpdateType::SECURITY_DEFINITON);
   } else if constexpr (std::is_same_v<MsgType, NasdaqITCH::AddOrderMsg>) {
     auto it = books.find(incoming_msg.stock_sym());
     if (it != books.end()) {

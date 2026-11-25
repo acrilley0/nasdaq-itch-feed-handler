@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Utils.hpp"
+#include "SecurityReference.hpp"
 #include <list>
 #include <map>
 #include <unordered_map>
@@ -19,10 +20,8 @@ inline std::string print_book_update_type(BookUpdateType update_type) {
   switch (update_type) {
     case SECURITY_DEFINITON:
       return "Security Definition";
-      break;
     case ORDER_ADD:
       return "Order Add";
-      break;
     default:
       return "Unknown update type";
   }
@@ -40,13 +39,18 @@ struct Order {
   // Rearrange these fields based on size so we minimize memory gaps?
 };
 
+namespace NasdaqITCH { struct StockDirectoryMsg; } // Forward declare 'StockDirectoryMsg' so that it can be used as a parameter to 'init_security_ref_info'
+
 class OrderBook {
   public:
-    std::string symbol;
+    std::string           symbol;
+    SecurityReferenceInfo sec_ref_info;
 
-    OrderBook(std::string symbol) : symbol(symbol) {}
+    OrderBook(std::string symbol) : symbol(symbol), sec_ref_info{} {}
 
     void add_order(const Order& order);
+
+    void init_security_ref_info(const NasdaqITCH::StockDirectoryMsg& stock_dir_msg);
     void print_book_curr_state(const u32 seq_num, BookUpdateType update_type) const;
 
   private:
