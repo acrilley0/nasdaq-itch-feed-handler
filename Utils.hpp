@@ -1,14 +1,20 @@
+#pragma once
+
 #include <cstdint>
 #include <cstring>
 #include <array>
 #include <concepts>
 #include <cstddef>
 #include <chrono>
+#include <print>
 
 using u8  = uint8_t;
 using u16 = uint16_t;
 using u32 = uint32_t;
 using u64 = uint64_t;
+
+using f32 = float;
+using f64 = double;
 
 // std::unsigned_integral means that this template accepts an unsigned int of any width, i.e. u16, u32, etc.
 template <std::unsigned_integral T, std::size_t N = sizeof(T)>
@@ -34,7 +40,7 @@ using be32 = BigEndian<u32>;
 using be64 = BigEndian<u64>;
 using be48 = BigEndian<u64, 6>;   // ITCH timestamps: 6 bytes
 
-std::chrono::hh_mm_ss<std::chrono::nanoseconds> time_ns_to_hhmmss(u64 ns_since_midnight) {
+inline std::chrono::hh_mm_ss<std::chrono::nanoseconds> time_ns_to_hhmmss(u64 ns_since_midnight) {
   std::chrono::nanoseconds chrono_ns_since_midnight{ns_since_midnight};
   return std::chrono::hh_mm_ss<std::chrono::nanoseconds>{chrono_ns_since_midnight};
 }

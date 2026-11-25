@@ -1,4 +1,6 @@
-#include "Utils.hpp"
+#pragma once
+
+#include "Book.hpp"
 #include <bit>
 #include <cassert>
 #include <string_view>
@@ -52,9 +54,10 @@ namespace NasdaqITCH {
     be32      etp_leverage_factor;
     char      inverse_indicator;
 
-    std::string_view stock_sym() const {
+    std::string stock_sym() const {
       std::string_view sv(stock, sizeof(stock));
-      return sv.substr(0, sv.find_last_not_of(' ') + 1);
+      sv = sv.substr(0, sv.find_last_not_of(' ') + 1);
+      return std::string(sv);
     }
   };
   static_assert(sizeof(StockDirectoryMsg) == 39);
@@ -81,9 +84,15 @@ namespace NasdaqITCH {
     be32      num_shares;
     char      stock[8];
     be32      price;
+
+    std::string stock_sym() const {
+      std::string_view sv(stock, sizeof(stock));
+      sv = sv.substr(0, sv.find_last_not_of(' ') + 1);
+      return std::string(sv);
+    }
   };
   static_assert(sizeof(AddOrderMsg) == 36);
 
   template<typename T>
-    void process_msg(std::string_view msg, const std::size_t nbytes);
+    void process_msg(std::unordered_map<std::string,OrderBook>& books, std::string_view msg, const std::size_t nbytes, const u32 seq_num);
 };

@@ -8,6 +8,8 @@
 #include <print>
 
 #include "NasdaqITCH.hpp"
+#include "Book.hpp"
+#include "Utils.hpp"
 
 int main() {
   const char* FILEPATH = "./01302019.NASDAQ_ITCH50";
@@ -33,6 +35,9 @@ int main() {
     return 1;
   }
 
+  std::unordered_map<std::string,OrderBook> books;
+
+  u32 seq_num = 0;
   while (true) {
     std::string_view size_str_view(map, 2);
     u16 msg_size = 0;
@@ -40,32 +45,35 @@ int main() {
     msg_size = std::byteswap(msg_size);
     if (!msg_size) { break; }
 
+    ++seq_num;
     const auto msg_type = static_cast<NasdaqITCH::MsgType>(map[2]);
     switch (msg_type) {
       case NasdaqITCH::MsgType::SYSTEM_EVENT_MSG: { // System Event Message
         assert(msg_size == 12);
         std::string_view msg(map + 2, msg_size);
-        NasdaqITCH::process_msg<NasdaqITCH::SystemEventMsg>(msg, msg_size);
+        NasdaqITCH::process_msg<NasdaqITCH::SystemEventMsg>(books, msg, msg_size, seq_num);
         break;
       }
       case NasdaqITCH::MsgType::STOCK_DIRECTORY_MSG: { // Stock Directory Message
         assert(msg_size == 39); 
         std::string_view msg(map + 2, msg_size);
-        NasdaqITCH::process_msg<NasdaqITCH::StockDirectoryMsg>(msg, msg_size);
+        NasdaqITCH::process_msg<NasdaqITCH::StockDirectoryMsg>(books, msg, msg_size, seq_num);
         break;
       }
       case NasdaqITCH::MsgType::ADD_ORDER_MSG: {
         assert(msg_size == 36);
         std::string_view msg(map + 2, msg_size);
-        NasdaqITCH::process_msg<NasdaqITCH::AddOrderMsg>(msg, msg_size);
+        NasdaqITCH::process_msg<NasdaqITCH::AddOrderMsg>(books, msg, msg_size, seq_num);
+        break;
       }
-      default:
+      default: {
 #ifndef NDEBUG
         // std::println("Unknown message type received: {}", NasdaqITCH::msg_type_to_string(msg_type));
 #endif
         close(fd);
         // FIXME: What else should happen in this case?
         break;
+      }
     }
 
     map += msg_size + 2; // Move the pointer forward by the size of the message that we just processed
@@ -77,25 +85,35 @@ int main() {
 }
 
 template<typename MsgType>
-void NasdaqITCH::process_msg(std::string_view msg, const std::size_t nbytes) {
+void NasdaqITCH::process_msg(std::unordered_map<std::string,OrderBook>& books,
+                             std::string_view msg,
+                             const std::size_t nbytes,
+                             const u32 seq_num) {
   MsgType incoming_msg{};
   std::memcpy(&incoming_msg, msg.data(), nbytes);
 
   if constexpr (std::is_same_v<MsgType, NasdaqITCH::SystemEventMsg>) {
   } else if constexpr (std::is_same_v<MsgType, NasdaqITCH::StockDirectoryMsg>) {
-    std::println("MsgType: {}", incoming_msg.msg_type);
-    std::println("Stock: {}", incoming_msg.stock_sym());
-    std::println("Market Category: {}", incoming_msg.market_category);
-    std::println("Issue Class: {}", incoming_msg.issue_class);
-    std::println("Inverse Indicator: {}", incoming_msg.inverse_indicator);
-    std::println("Tracking Number: {}\n", incoming_msg.tracking_num.get());
-    u64 time = incoming_msg.timestamp.get();
-    auto hhmmss = time_ns_to_hhmmss(time);
-    std::println("{} {} {}\n", hhmmss.hours(), hhmmss.minutes(), hhmmss.seconds());
+    OrderBook book = OrderBook(incoming_msg.stock_sym());
+    auto [_, inserted] = books.try_emplace(incoming_msg.stock_sym(), book);
+#ifndef NDEBUG
+    if (!inserted)
+      std::println("Failed to insert book");
+#endif
   } else if constexpr (std::is_same_v<MsgType, NasdaqITCH::AddOrderMsg>) {
-    std::println("Stock: {}", incoming_msg.stock);
-    std::println("Price: {}", incoming_msg.price.get());
-    std::println("Shares: {}", incoming_msg.num_shares.get());
-    std::println("Order Ref Num: {}\n", incoming_msg.order_reference_num.get());
+    auto it = books.find(incoming_msg.stock_sym());
+    if (it != books.end()) {
+      OrderBook& book = it->second;
+      book.add_order({seq_num,
+          incoming_msg.stock_locate,
+          incoming_msg.order_reference_num,
+          (Side)incoming_msg.buy_sell_indic,
+          incoming_msg.price,
+          incoming_msg.num_shares,
+          time_ns_to_hhmmss(incoming_msg.timestamp)});
+#ifndef NDEBUG
+      book.print_book_curr_state(seq_num, BookUpdateType::ORDER_ADD);
+#endif
+    }
   }
 }
