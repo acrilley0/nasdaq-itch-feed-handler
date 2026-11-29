@@ -47,22 +47,25 @@ int main() {
 
     ++seq_num;
     const auto msg_type = static_cast<NasdaqITCH::MsgType>(map[2]);
+    std::string_view msg(map + 2, msg_size);
     switch (msg_type) {
-      case NasdaqITCH::MsgType::SYSTEM_EVENT_MSG: { // System Event Message
+      case NasdaqITCH::MsgType::SYSTEM_EVENT_MSG: {
         assert(msg_size == 12);
-        std::string_view msg(map + 2, msg_size);
         NasdaqITCH::process_msg<NasdaqITCH::SystemEventMsg>(books, msg, msg_size, seq_num);
         break;
       }
-      case NasdaqITCH::MsgType::STOCK_DIRECTORY_MSG: { // Stock Directory Message
+      case NasdaqITCH::MsgType::STOCK_TRADING_ACTION_MSG: {
+        assert(msg_size == 25);
+        NasdaqITCH::process_msg<NasdaqITCH::StockTradingActionMsg>(books, msg, msg_size, seq_num);
+        break;
+      }
+      case NasdaqITCH::MsgType::STOCK_DIRECTORY_MSG: {
         assert(msg_size == 39); 
-        std::string_view msg(map + 2, msg_size);
         NasdaqITCH::process_msg<NasdaqITCH::StockDirectoryMsg>(books, msg, msg_size, seq_num);
         break;
       }
       case NasdaqITCH::MsgType::ADD_ORDER_MSG: {
         assert(msg_size == 36);
-        std::string_view msg(map + 2, msg_size);
         NasdaqITCH::process_msg<NasdaqITCH::AddOrderMsg>(books, msg, msg_size, seq_num);
         break;
       }
@@ -102,6 +105,16 @@ void NasdaqITCH::process_msg(std::unordered_map<std::string,OrderBook>& books,
 #endif
     book.init_security_ref_info(incoming_msg);
     book.print_book_curr_state(seq_num, BookUpdateType::SECURITY_DEFINITON);
+  } else if constexpr(std::is_same_v<MsgType, NasdaqITCH::StockTradingActionMsg>) {
+    if (!books.count(incoming_msg.stock_sym())) {
+      return;
+    }
+
+    OrderBook& book = books.at(incoming_msg.stock_sym());
+    book.curr_status = status_char_to_str(incoming_msg.trading_state);
+#ifndef NDEBUG
+    book.print_book_curr_state(seq_num, BookUpdateType::STOCK_TRADING_ACTION);
+#endif
   } else if constexpr (std::is_same_v<MsgType, NasdaqITCH::AddOrderMsg>) {
     auto it = books.find(incoming_msg.stock_sym());
     if (it != books.end()) {

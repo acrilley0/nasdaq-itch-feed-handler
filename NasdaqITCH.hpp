@@ -33,12 +33,14 @@ namespace NasdaqITCH {
   };
   static_assert(sizeof(SystemEventMsg) == 12);
 
+  const u8 SYMBOL_LENGTH = 8;
+
   struct __attribute__((__packed__)) StockDirectoryMsg {
     char      msg_type; // 'R'
     be16      stock_locate;
     be16      tracking_num;
     be48      timestamp;
-    char      stock[8];
+    char      stock[SYMBOL_LENGTH];
     char      market_category;
     char      financial_status_indicator;
     be32      round_lot_size;
@@ -66,10 +68,16 @@ namespace NasdaqITCH {
     be16      stock_locate;
     be16      tracking_num;
     be48      timestamp;
-    char      stock[8];
+    char      stock[SYMBOL_LENGTH];
     char      trading_state;
     u8        reserved; // Currently unused field
     char      reason[4];
+
+    std::string stock_sym() const {
+      std::string_view sv(stock, sizeof(stock));
+      sv = sv.substr(0, sv.find_last_not_of(' ') + 1);
+      return std::string(sv);
+    }
   };
   static_assert(sizeof(StockTradingActionMsg) == 25);
 
@@ -81,7 +89,7 @@ namespace NasdaqITCH {
     be64      order_reference_num;
     char      buy_sell_indic;
     be32      num_shares;
-    char      stock[8];
+    char      stock[SYMBOL_LENGTH];
     be32      price;
 
     std::string stock_sym() const {

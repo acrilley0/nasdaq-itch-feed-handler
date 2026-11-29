@@ -13,6 +13,7 @@ enum class Side : char {
 
 enum BookUpdateType {
   SECURITY_DEFINITON,
+  STOCK_TRADING_ACTION,
   ORDER_ADD,
 };
 
@@ -20,6 +21,8 @@ inline std::string print_book_update_type(BookUpdateType update_type) {
   switch (update_type) {
     case SECURITY_DEFINITON:
       return "Security Definition";
+    case STOCK_TRADING_ACTION:
+      return "Stock Trading Action";
     case ORDER_ADD:
       return "Order Add";
     default:
@@ -45,8 +48,12 @@ class OrderBook {
   public:
     std::string           symbol;
     SecurityReferenceInfo sec_ref_info;
+    std::string           curr_status;
 
-    OrderBook(std::string symbol) : symbol(symbol), sec_ref_info{} {}
+    OrderBook(std::string symbol) :
+      symbol(symbol),
+      sec_ref_info{},
+      curr_status("") {}
 
     void add_order(const Order& order);
 

@@ -44,3 +44,15 @@ inline std::chrono::hh_mm_ss<std::chrono::nanoseconds> time_ns_to_hhmmss(u64 ns_
   std::chrono::nanoseconds chrono_ns_since_midnight{ns_since_midnight};
   return std::chrono::hh_mm_ss<std::chrono::nanoseconds>{chrono_ns_since_midnight};
 }
+
+inline std::string status_char_to_str(const char status) {
+  switch (status) {
+    case 'H': { return "Halted"; }
+    case 'P': { return "Paused"; }
+    case 'Q': { return "Quote only"; }
+    case 'T': { return "Trading"; }
+  }
+
+  return ""; // Indicates that we have not received status from the market yet
+}
+
