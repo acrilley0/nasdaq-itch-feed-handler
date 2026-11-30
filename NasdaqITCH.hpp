@@ -11,6 +11,7 @@ namespace NasdaqITCH {
     STOCK_DIRECTORY_MSG      = 'R',
     STOCK_TRADING_ACTION_MSG = 'H',
     ADD_ORDER_MSG            = 'A',
+    ORDER_EXECUTED_MSG       = 'E',
   };
 
   constexpr std::string_view msg_type_to_string(const MsgType t) {
@@ -19,6 +20,7 @@ namespace NasdaqITCH {
       case MsgType::STOCK_DIRECTORY_MSG:      return "Stock Directory";
       case MsgType::STOCK_TRADING_ACTION_MSG: return "Stock Trading Action";
       case MsgType::ADD_ORDER_MSG:            return "Add Order";
+      case MsgType::ORDER_EXECUTED_MSG:       return "Order Executed";
     }
     return "Unknown message type received";
   }
@@ -100,6 +102,17 @@ namespace NasdaqITCH {
   };
   static_assert(sizeof(AddOrderMsg) == 36);
 
+  struct __attribute__((__packed__)) OrderExecutedMsg {
+    char msg_type; // 'E'
+    be16 stock_locate;
+    be16 tracking_num;
+    be48 timestamp;
+    be64 order_reference_num;
+    be32 num_shares_executed;
+    be64 match_number;
+  };
+  static_assert(sizeof(OrderExecutedMsg) == 31);
+
   template<typename T>
-    void process_msg(std::unordered_map<std::string,OrderBook>& books, std::string_view msg, const std::size_t nbytes, const u32 seq_num);
+    void process_msg(std::unordered_map<u32,OrderBook>& books, std::string_view msg, const std::size_t nbytes, const u32 seq_num);
 };

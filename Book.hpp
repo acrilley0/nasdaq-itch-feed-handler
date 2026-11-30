@@ -42,20 +42,29 @@ struct Order {
   // Rearrange these fields based on size so we minimize memory gaps?
 };
 
+enum OrderExecutionResult {
+  ORDER_NOT_FOUND,
+  ORDER_FULLY_EXECUTED,
+  ORDER_PARTIALLY_EXECUTED,
+};
+
 namespace NasdaqITCH { struct StockDirectoryMsg; } // Forward declare 'StockDirectoryMsg' so that it can be used as a parameter to 'init_security_ref_info'
 
 class OrderBook {
   public:
     std::string           symbol;
+    u16                   stock_locate;
     SecurityReferenceInfo sec_ref_info;
     std::string           curr_status;
 
-    OrderBook(std::string symbol) :
+    OrderBook(std::string symbol, u16 stock_locate) :
       symbol(symbol),
+      stock_locate(stock_locate),
       sec_ref_info{},
       curr_status("") {}
 
-    void add_order(const Order& order);
+    void                               add_order(const Order& order);
+    [[nodiscard]] OrderExecutionResult execute_order(const u64& order_ref_num);
 
     void init_security_ref_info(const NasdaqITCH::StockDirectoryMsg& stock_dir_msg);
     void print_book_curr_state(const u32 seq_num, BookUpdateType update_type) const;
@@ -63,6 +72,5 @@ class OrderBook {
   private:
     std::map<u32, std::list<Order>, std::greater<u32>> bids_;
     std::map<u32, std::list<Order>, std::less<u32>> asks_;
-    // std::unordered_map<u32, std::list<Order>::iterator> order_index_;
-    std::unordered_map<u64, std::list<Order>> order_index_;
+    std::unordered_map<u64, std::list<Order>::iterator> order_index_;
 };

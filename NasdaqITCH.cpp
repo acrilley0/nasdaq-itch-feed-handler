@@ -1,4 +1,3 @@
-#include <cmath>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <fcntl.h>
@@ -35,7 +34,7 @@ int main() {
     return 1;
   }
 
-  std::unordered_map<std::string,OrderBook> books;
+  std::unordered_map<u32,OrderBook> books;
 
   u32 seq_num = 0;
   while (true) {
@@ -69,6 +68,11 @@ int main() {
         NasdaqITCH::process_msg<NasdaqITCH::AddOrderMsg>(books, msg, msg_size, seq_num);
         break;
       }
+      case NasdaqITCH::MsgType::ORDER_EXECUTED_MSG: {
+        assert(msg_size == 31);
+        NasdaqITCH::process_msg<NasdaqITCH::OrderExecutedMsg>(books, msg, msg_size, seq_num);
+        break;
+      }
       default: {
 #ifndef NDEBUG
         // std::println("Unknown message type received: {}", NasdaqITCH::msg_type_to_string(msg_type));
@@ -88,7 +92,7 @@ int main() {
 }
 
 template<typename MsgType>
-void NasdaqITCH::process_msg(std::unordered_map<std::string,OrderBook>& books,
+void NasdaqITCH::process_msg(std::unordered_map<u32,OrderBook>& books,
                              std::string_view msg,
                              const std::size_t nbytes,
                              const u32 seq_num) {
@@ -97,8 +101,8 @@ void NasdaqITCH::process_msg(std::unordered_map<std::string,OrderBook>& books,
 
   if constexpr (std::is_same_v<MsgType, NasdaqITCH::SystemEventMsg>) {
   } else if constexpr (std::is_same_v<MsgType, NasdaqITCH::StockDirectoryMsg>) {
-    OrderBook book = OrderBook(incoming_msg.stock_sym());
-    auto [_, inserted] = books.try_emplace(incoming_msg.stock_sym(), book);
+    OrderBook book = OrderBook(incoming_msg.stock_sym(), incoming_msg.stock_locate);
+    auto [_, inserted] = books.try_emplace(incoming_msg.stock_locate, book);
 #ifndef NDEBUG
     if (!inserted)
       std::println("Failed to insert book");
@@ -106,17 +110,15 @@ void NasdaqITCH::process_msg(std::unordered_map<std::string,OrderBook>& books,
     book.init_security_ref_info(incoming_msg);
     book.print_book_curr_state(seq_num, BookUpdateType::SECURITY_DEFINITON);
   } else if constexpr(std::is_same_v<MsgType, NasdaqITCH::StockTradingActionMsg>) {
-    if (!books.count(incoming_msg.stock_sym())) {
+    if (!books.count(incoming_msg.stock_locate)) {
       return;
     }
 
-    OrderBook& book = books.at(incoming_msg.stock_sym());
+    OrderBook& book = books.at(incoming_msg.stock_locate);
     book.curr_status = status_char_to_str(incoming_msg.trading_state);
-#ifndef NDEBUG
     book.print_book_curr_state(seq_num, BookUpdateType::STOCK_TRADING_ACTION);
-#endif
   } else if constexpr (std::is_same_v<MsgType, NasdaqITCH::AddOrderMsg>) {
-    auto it = books.find(incoming_msg.stock_sym());
+    auto it = books.find(incoming_msg.stock_locate);
     if (it != books.end()) {
       OrderBook& book = it->second;
       book.add_order({seq_num,
@@ -126,9 +128,13 @@ void NasdaqITCH::process_msg(std::unordered_map<std::string,OrderBook>& books,
           incoming_msg.price,
           incoming_msg.num_shares,
           time_ns_to_hhmmss(incoming_msg.timestamp)});
-#ifndef NDEBUG
       book.print_book_curr_state(seq_num, BookUpdateType::ORDER_ADD);
-#endif
     }
+  } else if constexpr(std::is_same_v<MsgType, NasdaqITCH::OrderExecutedMsg>) {
+    auto it = books.find(incoming_msg.stock_locate);
+    if (it == books.end()) { return; }
+
+    OrderBook& book = it->second;
+    OrderExecutionResult result = book.execute_order(incoming_msg.order_reference_num);
   }
 }

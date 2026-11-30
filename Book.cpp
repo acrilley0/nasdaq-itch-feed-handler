@@ -1,16 +1,19 @@
 #include "Book.hpp"
 #include "NasdaqITCH.hpp"
-#include <concepts>
-#include <execution>
 
 void OrderBook::add_order(const Order& order) {
-  if (order.side == Side::BID) {
-    bids_[order.price].push_back(order);
-  } else if (order.side == Side::ASK) {
-    asks_[order.price].push_back(order);
-  }
+  auto level = order.side == Side::BID ? bids_[order.price] : asks_[order.price];
+  level.push_back(order);
 
-  order_index_[order.order_reference_num].push_back(order);
+  order_index_.emplace(order.order_reference_num, std::prev(level.end()));
+}
+
+
+[[nodiscard]] OrderExecutionResult OrderBook::execute_order(const u64& order_ref_num) {
+  auto iter = order_index_.find(order_ref_num);
+  if (iter == order_index_.end()) { return ORDER_NOT_FOUND; } // Order was not found
+
+  return ORDER_FULLY_EXECUTED;
 }
 
 void OrderBook::init_security_ref_info(const NasdaqITCH::StockDirectoryMsg& stock_dir_msg) {
@@ -24,6 +27,7 @@ void OrderBook::init_security_ref_info(const NasdaqITCH::StockDirectoryMsg& stoc
 }
 
 void OrderBook::print_book_curr_state(const u32 seq_num, BookUpdateType update_type) const {
+#ifndef _DEBUG
   std::println("symbol: {}", this->symbol);
   std::println("Current status: {}", this->curr_status);
   std::println("Update Type: {}", print_book_update_type(update_type));
@@ -43,7 +47,7 @@ void OrderBook::print_book_curr_state(const u32 seq_num, BookUpdateType update_t
     for (const auto& [price, orders] : this->bids_) {
       std::println("        [{}]", order_idx);
       for (const Order& order : orders) {
-        std::printf("            Stock Locate:  %d  ", order.stock_locate);
+        std::printf("            Order Refeference Num:  %ld  ", order.order_reference_num);
         std::printf("        Price:         %d.%d  ", order.price / 1000, order.price % 1000);
         std::printf("        Volume:        %d", order.num_shares);
         std::println("        Time: {:%H:%M:%S}", order.time);
@@ -55,7 +59,7 @@ void OrderBook::print_book_curr_state(const u32 seq_num, BookUpdateType update_t
     for (const auto& [price, orders] : this->asks_) {
       std::println("        [{}]", order_idx);
       for (const Order& order : orders) {
-        std::printf("            Stock Locate:  %d  ", order.stock_locate);
+        std::printf("            Order Refeference Num:  %ld  ", order.order_reference_num);
         std::printf("        Price:         %d.%d  ", order.price / 1000, order.price % 1000);
         std::printf("        Volume:        %d", order.num_shares);
         std::println("        Time: {:%H:%M:%S}", order.time);
@@ -65,4 +69,5 @@ void OrderBook::print_book_curr_state(const u32 seq_num, BookUpdateType update_t
 
     std::printf("\n\n\n");
   }
+#endif
 }
