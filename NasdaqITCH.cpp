@@ -151,6 +151,6 @@ void NasdaqITCH::process_msg(std::unordered_map<u32, OrderBook> &books,
 
         OrderBook &book = it->second;
         OrderExecutionResult result =
-            book.execute_order(incoming_msg.order_reference_num);
+            book.execute_order(incoming_msg.order_reference_num, incoming_msg.num_shares_executed);
     }
 }

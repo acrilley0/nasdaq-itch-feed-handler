@@ -9,14 +9,25 @@ void OrderBook::add_order(const Order &order) {
     order_index_.emplace(order.order_reference_num, std::prev(level.end()));
 }
 
-[[nodiscard]] OrderExecutionResult
-OrderBook::execute_order(const u64 &order_ref_num) {
+void OrderBook::erase_order_(const u64& order_ref_num) {
     auto iter = order_index_.find(order_ref_num);
-    if (iter == order_index_.end()) {
-        return ORDER_NOT_FOUND;
-    } // Order was not found
+    if (iter !=  order_index_.end()) {
+        Side side = iter->second->side;
+        if (side == Side::BID) {
+        }
+    }
+}
 
-    return ORDER_FULLY_EXECUTED;
+[[nodiscard]] OrderExecutionResult OrderBook::execute_order(const u64& order_ref_num, const u32& num_shares_executed) {
+  auto iter = order_index_.find(order_ref_num);
+  if (iter == order_index_.end()) { return ORDER_NOT_FOUND; } // Order was not found
+
+  iter->second->num_shares -= num_shares_executed;
+  if (iter->second->num_shares == 0) {
+    return ORDER_FULLY_EXECUTED; // FIXME: I think we also should remove the order from the book here if it has been fully executed
+  }
+
+  return ORDER_PARTIALLY_EXECUTED;
 }
 
 void OrderBook::init_security_ref_info(

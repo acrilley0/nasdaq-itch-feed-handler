@@ -63,8 +63,8 @@ class OrderBook {
         : symbol(symbol), stock_locate(stock_locate), sec_ref_info{},
           curr_status("") {}
 
-    void add_order(const Order &order);
-    [[nodiscard]] OrderExecutionResult execute_order(const u64 &order_ref_num);
+    void                               add_order(const Order& order);
+    [[nodiscard]] OrderExecutionResult execute_order(const u64& order_ref_num, const u32& num_shares_executed);
 
     void
     init_security_ref_info(const NasdaqITCH::StockDirectoryMsg &stock_dir_msg);
@@ -75,4 +75,6 @@ class OrderBook {
     std::map<u32, std::list<Order>, std::greater<u32>> bids_;
     std::map<u32, std::list<Order>, std::less<u32>> asks_;
     std::unordered_map<u64, std::list<Order>::iterator> order_index_;
+
+    void erase_order_(const u64& order_ref_num);
 };
