@@ -2,7 +2,7 @@
 #include "NasdaqITCH.hpp"
 
 void OrderBook::add_order(const Order &order) {
-    auto level =
+    std::list<Order>& level =
         order.side == Side::BID ? bids_[order.price] : asks_[order.price];
     level.push_back(order);
 
@@ -11,27 +11,40 @@ void OrderBook::add_order(const Order &order) {
 
 void OrderBook::erase_order_(const u64& order_ref_num) {
     auto iter = order_index_.find(order_ref_num);
-    if (iter !=  order_index_.end()) {
-        Side side = iter->second->side;
-        if (side == Side::BID) {
-        }
+    if (iter == order_index_.end()) { return; }
+
+    auto order_idx = iter->second;
+    Side side = iter->second->side;
+    auto price = iter->second->price;
+
+    if (side == Side::BID) {
+        auto price_level_iter = bids_.find(price);
+        std::list<Order> orders_at_price_list = price_level_iter->second;
+        orders_at_price_list.erase(order_idx);
+        if (price_level_iter->second.empty()) bids_.erase(price_level_iter); // If the price level is empty, erase the level
+    } else {
+        auto price_level_iter = asks_.find(price);
+        std::list<Order> orders_at_price = price_level_iter->second;
+        orders_at_price.erase(order_idx);
+        if (price_level_iter->second.empty()) asks_.erase(price_level_iter); // If the price level is empty, erase the level
     }
 }
 
 [[nodiscard]] OrderExecutionResult OrderBook::execute_order(const u64& order_ref_num, const u32& num_shares_executed) {
-  auto iter = order_index_.find(order_ref_num);
-  if (iter == order_index_.end()) { return ORDER_NOT_FOUND; } // Order was not found
+    auto iter = order_index_.find(order_ref_num);
+    if (iter == order_index_.end()) { return ORDER_NOT_FOUND; } // Order was not found
 
-  iter->second->num_shares -= num_shares_executed;
-  if (iter->second->num_shares == 0) {
-    return ORDER_FULLY_EXECUTED; // FIXME: I think we also should remove the order from the book here if it has been fully executed
-  }
+    iter->second->num_shares -= num_shares_executed;
+    if (iter->second->num_shares == 0) {
+        this->erase_order_(iter->second->order_reference_num);
+        return ORDER_FULLY_EXECUTED;
+    }
 
-  return ORDER_PARTIALLY_EXECUTED;
+    return ORDER_PARTIALLY_EXECUTED;
 }
 
 void OrderBook::init_security_ref_info(
-    const NasdaqITCH::StockDirectoryMsg &stock_dir_msg) {
+        const NasdaqITCH::StockDirectoryMsg &stock_dir_msg) {
     std::memcpy(this->sec_ref_info.symbol, stock_dir_msg.stock,
                 sizeof(this->sec_ref_info.symbol));
     this->sec_ref_info.stock_locate = stock_dir_msg.stock_locate;
@@ -47,6 +60,8 @@ void OrderBook::init_security_ref_info(
 void OrderBook::print_book_curr_state(const u32 seq_num,
                                       BookUpdateType update_type) const {
 #ifndef _DEBUG
+    if (strncmp(this->symbol.c_str(), "AAPL", 4)) { return; } // FIXME: Just for debugging with one symbol
+
     std::println("symbol: {}", this->symbol);
     std::println("Current status: {}", this->curr_status);
     std::println("Update Type: {}", print_book_update_type(update_type));
@@ -75,7 +90,7 @@ void OrderBook::print_book_curr_state(const u32 seq_num,
         for (const auto &[price, orders] : this->bids_) {
             std::println("        [{}]", order_idx);
             for (const Order &order : orders) {
-                std::printf("            Order Refeference Num:  %ld  ",
+                std::printf("            Order Reference Num:  %ld  ",
                             order.order_reference_num);
                 std::printf("        Price:         %d.%d  ",
                             order.price / 1000, order.price % 1000);
@@ -89,7 +104,7 @@ void OrderBook::print_book_curr_state(const u32 seq_num,
         for (const auto &[price, orders] : this->asks_) {
             std::println("        [{}]", order_idx);
             for (const Order &order : orders) {
-                std::printf("            Order Refeference Num:  %ld  ",
+                std::printf("            Order Reference Num:  %ld  ",
                             order.order_reference_num);
                 std::printf("        Price:         %d.%d  ",
                             order.price / 1000, order.price % 1000);

@@ -15,6 +15,8 @@ enum BookUpdateType {
     SECURITY_DEFINITON,
     STOCK_TRADING_ACTION,
     ORDER_ADD,
+    FULL_EXECUTION,
+    PARTIAL_EXECUTION,
 };
 
 inline std::string print_book_update_type(BookUpdateType update_type) {
@@ -25,6 +27,10 @@ inline std::string print_book_update_type(BookUpdateType update_type) {
         return "Stock Trading Action";
     case ORDER_ADD:
         return "Order Add";
+    case FULL_EXECUTION:
+        return "Order Fully Executed";
+    case PARTIAL_EXECUTION:
+        return "Order Partially Executed";
     default:
         return "Unknown update type";
     }

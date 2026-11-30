@@ -149,8 +149,17 @@ void NasdaqITCH::process_msg(std::unordered_map<u32, OrderBook> &books,
             return;
         }
 
-        OrderBook &book = it->second;
+        OrderBook& book = it->second;
         OrderExecutionResult result =
             book.execute_order(incoming_msg.order_reference_num, incoming_msg.num_shares_executed);
+        if (result == ORDER_NOT_FOUND) {
+#ifndef NDEBUG
+            std::println("Error finding error when attemting to process execution.");
+#endif
+        } else if (result == ORDER_FULLY_EXECUTED) {
+            book.print_book_curr_state(seq_num, BookUpdateType::FULL_EXECUTION);
+        } else if (result == ORDER_PARTIALLY_EXECUTED) {
+            book.print_book_curr_state(seq_num, BookUpdateType::PARTIAL_EXECUTION);
+        }
     }
 }
