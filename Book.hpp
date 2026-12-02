@@ -17,6 +17,8 @@ enum BookUpdateType {
     ORDER_ADD,
     FULL_EXECUTION,
     PARTIAL_EXECUTION,
+    CANCELLATION,
+    DELETION,
 };
 
 inline std::string print_book_update_type(BookUpdateType update_type) {
@@ -31,6 +33,10 @@ inline std::string print_book_update_type(BookUpdateType update_type) {
         return "Order Fully Executed";
     case PARTIAL_EXECUTION:
         return "Order Partially Executed";
+    case CANCELLATION:
+        return "Order Partially Cancelled";
+    case DELETION:
+        return "Order Deleted";
     default:
         return "Unknown update type";
     }
@@ -48,10 +54,12 @@ struct Order {
     // Rearrange these fields based on size so we minimize memory gaps?
 };
 
-enum OrderExecutionResult {
+enum OrderEvent {
     ORDER_NOT_FOUND,
     ORDER_FULLY_EXECUTED,
     ORDER_PARTIALLY_EXECUTED,
+    ORDER_PARTIALLY_CANCELLED,
+    ORDER_DELETED,
 };
 
 namespace NasdaqITCH {
@@ -69,18 +77,20 @@ class OrderBook {
         : symbol(symbol), stock_locate(stock_locate), sec_ref_info{},
           curr_status("") {}
 
-    void                               add_order(const Order& order);
-    [[nodiscard]] OrderExecutionResult execute_order(const u64& order_ref_num, const u32& num_shares_executed);
+    void                     add_order(const Order& order);
+    [[nodiscard]] OrderEvent execute_order(const u64& order_ref_num, const u32& num_shares_executed);
+    OrderEvent               cancel_or_delete_order(const u8 msg_type, const u64& order_ref_num, const u32& num_shares_to_cancel);
 
     void
     init_security_ref_info(const NasdaqITCH::StockDirectoryMsg &stock_dir_msg);
     void print_book_curr_state(const u32 seq_num,
-                               BookUpdateType update_type) const;
+                               BookUpdateType update_type,
+                               const u64 order_reference_num) const;
 
   private:
     std::map<u32, std::list<Order>, std::greater<u32>> bids_;
     std::map<u32, std::list<Order>, std::less<u32>> asks_;
     std::unordered_map<u64, std::list<Order>::iterator> order_index_;
 
-    void erase_order_(const u64& order_ref_num);
+    void       erase_order_(const u64& order_ref_num);
 };

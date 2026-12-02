@@ -30,7 +30,25 @@ void OrderBook::erase_order_(const u64& order_ref_num) {
     }
 }
 
-[[nodiscard]] OrderExecutionResult OrderBook::execute_order(const u64& order_ref_num, const u32& num_shares_executed) {
+OrderEvent OrderBook::cancel_or_delete_order(const u8 msg_type, const u64& order_ref_num, const u32& num_shares_to_cancel) {
+    auto iter = order_index_.find(order_ref_num);
+    if (iter == order_index_.end()) { return ORDER_NOT_FOUND; }
+
+    auto order_idx = iter->second;
+
+    OrderEvent event_type;
+    if (NasdaqITCH::MsgType(msg_type) == NasdaqITCH::MsgType::ORDER_CANCEL_MSG) {
+        order_idx->num_shares -= num_shares_to_cancel;
+        event_type = ORDER_PARTIALLY_CANCELLED;
+    } else if (NasdaqITCH::MsgType(msg_type) == NasdaqITCH::MsgType::ORDER_DELETE_MSG) {
+        this->erase_order_(order_ref_num);
+        event_type = ORDER_DELETED;
+    }
+
+    return event_type;
+}
+
+[[nodiscard]] OrderEvent OrderBook::execute_order(const u64& order_ref_num, const u32& num_shares_executed) {
     auto iter = order_index_.find(order_ref_num);
     if (iter == order_index_.end()) { return ORDER_NOT_FOUND; } // Order was not found
 
@@ -58,7 +76,8 @@ void OrderBook::init_security_ref_info(
 }
 
 void OrderBook::print_book_curr_state(const u32 seq_num,
-                                      BookUpdateType update_type) const {
+                                      BookUpdateType update_type,
+                                      const u64 order_reference_num) const {
 #ifndef _DEBUG
     if (strncmp(this->symbol.c_str(), "AAPL", 4)) { return; } // FIXME: Just for debugging with one symbol
 
@@ -83,17 +102,14 @@ void OrderBook::print_book_curr_state(const u32 seq_num,
             "Issue Sub Type:             {}\n\n",
             std::string_view(this->sec_ref_info.issue_sub_type,
                              sizeof(this->sec_ref_info.issue_sub_type)));
-    } else { // We want to print the bids/asks currently on the book in most
-             // cases
+    } else { // We want to print the bids/asks currently on the book in most cases
         std::println("   BIDS:");
         u32 order_idx = 0;
         for (const auto &[price, orders] : this->bids_) {
             std::println("        [{}]", order_idx);
             for (const Order &order : orders) {
-                std::printf("            Order Reference Num:  %ld  ",
-                            order.order_reference_num);
-                std::printf("        Price:         %d.%d  ",
-                            order.price / 1000, order.price % 1000);
+                std::printf("            Order Reference Num:  %ld  ", order.order_reference_num);
+                std::printf("        Price:         %d.%d  ", order.price / 1000, order.price % 1000);
                 std::printf("        Volume:        %d", order.num_shares);
                 std::println("        Time: {:%H:%M:%S}", order.time);
             }
@@ -104,10 +120,8 @@ void OrderBook::print_book_curr_state(const u32 seq_num,
         for (const auto &[price, orders] : this->asks_) {
             std::println("        [{}]", order_idx);
             for (const Order &order : orders) {
-                std::printf("            Order Reference Num:  %ld  ",
-                            order.order_reference_num);
-                std::printf("        Price:         %d.%d  ",
-                            order.price / 1000, order.price % 1000);
+                std::printf("            Order Reference Num:  %ld  ", order.order_reference_num);
+                std::printf("        Price:         %d.%d  ", order.price / 1000, order.price % 1000);
                 std::printf("        Volume:        %d", order.num_shares);
                 std::println("        Time: {:%H:%M:%S}", order.time);
             }
