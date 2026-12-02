@@ -3,7 +3,7 @@
 #include <optional>
 
 BookUpdate OrderBook::add_order(const Order &order) {
-    BookUpdate update;
+    BookUpdate update{};
     std::list<Order>& level =
         order.side == Side::BID ? bids_[order.price] : asks_[order.price];
     level.push_back(order);
@@ -12,6 +12,7 @@ BookUpdate OrderBook::add_order(const Order &order) {
 
     // FIXME: Might want to flesh out BookUpdate more and copy in more fields here
     update.update_type         = BookUpdateType::ORDER_ADD;
+    update.side                = order.side;
     update.seq_num             = order.seq_num;
     update.stock_locate        = order.stock_locate;
     update.order_reference_num = order.order_reference_num;
@@ -44,39 +45,56 @@ void OrderBook::erase_order_(const u64 order_ref_num) {
     order_index_.erase(iter);
 }
 
-std::optional<BookUpdateType> OrderBook::cancel_or_delete_order(const u8 msg_type, const u64& order_ref_num, const u32& num_shares_to_cancel) {
+std::optional<BookUpdate> OrderBook::cancel_or_delete_order(const u8 msg_type, const u32 seq_num, const u64 timestamp_ns, const u64& order_ref_num, const u32& num_shares_to_cancel) {
     auto iter = order_index_.find(order_ref_num);
     if (iter == order_index_.end()) { return std::nullopt; }
 
     auto order_idx = iter->second;
 
-    BookUpdateType event_type;
+    // FIXME: Might want to flesh out BookUpdate more and copy in more fields here
+    BookUpdate update{};
+    update.seq_num             = seq_num;
+    update.timestamp_ns        = timestamp_ns;
+    update.side                = order_idx->side;
+    update.stock_locate        = order_idx->stock_locate;
+    update.order_reference_num = order_idx->order_reference_num;
+    update.price               = order_idx->price;
+
     if (NasdaqITCH::MsgType(msg_type) == NasdaqITCH::MsgType::ORDER_CANCEL_MSG) {
         order_idx->num_shares -= num_shares_to_cancel;
-        event_type = BookUpdateType::CANCELLATION;
+        update.update_type = BookUpdateType::CANCELLATION;
     } else if (NasdaqITCH::MsgType(msg_type) == NasdaqITCH::MsgType::ORDER_DELETE_MSG) {
         this->erase_order_(order_ref_num);
-        event_type = BookUpdateType::DELETION;
+        update.update_type = BookUpdateType::DELETION;
     }
 
-    return event_type;
+    return update;
 }
 
-[[nodiscard]] std::optional<BookUpdateType> OrderBook::execute_order(const u64& order_ref_num, const u32& num_shares_executed) {
+[[nodiscard]] std::optional<BookUpdate> OrderBook::execute_order(const u64& order_ref_num, const u32 seq_num, const u64 timestamp_ns, const u32& num_shares_executed) {
     auto iter = order_index_.find(order_ref_num);
     if (iter == order_index_.end()) { return std::nullopt; } // Order was not found
 
+    BookUpdate update{};
+
     iter->second->num_shares -= num_shares_executed;
+    update.seq_num          = seq_num;
+    update.timestamp_ns     = timestamp_ns;
+    update.price            = iter->second->price;
+    update.shares_remaining = iter->second->num_shares;
+    update.shares_changed   = num_shares_executed;
+
     if (iter->second->num_shares == 0) {
         this->erase_order_(iter->second->order_reference_num);
-        return BookUpdateType::FULL_EXECUTION;
+        update.update_type = BookUpdateType::FULL_EXECUTION;
+    } else {
+        update.update_type = BookUpdateType::PARTIAL_EXECUTION;
     }
 
-    return BookUpdateType::PARTIAL_EXECUTION;
+    return update;
 }
 
-void OrderBook::init_security_ref_info(
-        const NasdaqITCH::StockDirectoryMsg &stock_dir_msg) {
+BookUpdate OrderBook::init_security_ref_info(const u32 seq_num, const NasdaqITCH::StockDirectoryMsg &stock_dir_msg) {
     std::memcpy(this->sec_ref_info.symbol, stock_dir_msg.stock,
                 sizeof(this->sec_ref_info.symbol));
     this->sec_ref_info.stock_locate = stock_dir_msg.stock_locate;
@@ -87,6 +105,19 @@ void OrderBook::init_security_ref_info(
     this->sec_ref_info.issue_classification = stock_dir_msg.issue_class;
     std::memcpy(this->sec_ref_info.issue_sub_type, stock_dir_msg.issue_sub_type,
                 sizeof(this->sec_ref_info.issue_sub_type));
+
+    return {
+        .timestamp_ns        = stock_dir_msg.timestamp,
+        .order_reference_num = 0,
+        .level_shares        = 0,
+        .seq_num             = seq_num,
+        .price               = 0,
+        .shares_changed      = 0,
+        .shares_remaining    = 0,
+        .stock_locate        = stock_dir_msg.stock_locate,
+        .update_type         = BookUpdateType::SECURITY_DEFINITON,
+        .side                = Side::NA,
+    };
 }
 
 void OrderBook::print_book_curr_state(const BookUpdate& book_update) const {
@@ -121,7 +152,7 @@ void OrderBook::print_book_curr_state(const BookUpdate& book_update) const {
             std::println("        [{}]", order_idx);
             for (const Order &order : orders) {
                 std::printf("            Order Reference Num:  %ld  ", order.order_reference_num);
-                std::printf("        Price:         %d.%d  ", order.price / 1000, order.price % 1000);
+                std::printf("        Price:         %u.%04u  ", order.price / 10000, order.price % 10000);
                 std::printf("        Volume:        %d", order.num_shares);
                 std::println("        Time: {:%H:%M:%S}", order.time);
             }
@@ -133,7 +164,7 @@ void OrderBook::print_book_curr_state(const BookUpdate& book_update) const {
             std::println("        [{}]", order_idx);
             for (const Order &order : orders) {
                 std::printf("            Order Reference Num:  %ld  ", order.order_reference_num);
-                std::printf("        Price:         %d.%d  ", order.price / 1000, order.price % 1000);
+                std::printf("        Price:         %u.%04u  ", order.price / 10000, order.price % 10000);
                 std::printf("        Volume:        %d", order.num_shares);
                 std::println("        Time: {:%H:%M:%S}", order.time);
             }

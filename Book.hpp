@@ -7,6 +7,7 @@
 #include <unordered_map>
 
 enum class Side : char {
+    NA  = ' ', // When symbols are first defined, the BookUpdate that we produce will not have a side
     BID = 'B',
     ASK = 'S',
 };
@@ -80,12 +81,12 @@ class OrderBook {
         : symbol(symbol), stock_locate(stock_locate), sec_ref_info{},
           curr_status("") {}
 
-    BookUpdate                                  add_order(const Order& order);
-    [[nodiscard]] std::optional<BookUpdateType> execute_order(const u64& order_ref_num, const u32& num_shares_executed);
-    std::optional<BookUpdateType>               cancel_or_delete_order(const u8 msg_type, const u64& order_ref_num, const u32& num_shares_to_cancel);
+    BookUpdate                              add_order(const Order& order);
+    [[nodiscard]] std::optional<BookUpdate> execute_order(const u64& order_ref_num, const u32 seq_num, const u64 timestamp_ns, const u32& num_shares_executed);
+    std::optional<BookUpdate>               cancel_or_delete_order(const u8 msg_type, const u32 seq_num, const u64 timestamp_ns, const u64& order_ref_num, const u32& num_shares_to_cancel);
 
-    void init_security_ref_info(const NasdaqITCH::StockDirectoryMsg &stock_dir_msg);
-    void print_book_curr_state(const BookUpdate& book_update) const;
+    BookUpdate init_security_ref_info(const u32 seq_num, const NasdaqITCH::StockDirectoryMsg &stock_dir_msg);
+    void       print_book_curr_state(const BookUpdate& book_update) const;
 
   private:
     std::map<u32, std::list<Order>, std::greater<u32>> bids_;
