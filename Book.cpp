@@ -1,15 +1,27 @@
 #include "Book.hpp"
 #include "NasdaqITCH.hpp"
+#include <optional>
 
-void OrderBook::add_order(const Order &order) {
+BookUpdate OrderBook::add_order(const Order &order) {
+    BookUpdate update;
     std::list<Order>& level =
         order.side == Side::BID ? bids_[order.price] : asks_[order.price];
     level.push_back(order);
 
     order_index_.emplace(order.order_reference_num, std::prev(level.end()));
+
+    // FIXME: Might want to flesh out BookUpdate more and copy in more fields here
+    update.update_type         = BookUpdateType::ORDER_ADD;
+    update.seq_num             = order.seq_num;
+    update.stock_locate        = order.stock_locate;
+    update.order_reference_num = order.order_reference_num;
+    update.price               = order.price;
+    update.shares_remaining    = order.num_shares;
+
+    return update;
 }
 
-void OrderBook::erase_order_(const u64& order_ref_num) {
+void OrderBook::erase_order_(const u64 order_ref_num) {
     auto iter = order_index_.find(order_ref_num);
     if (iter == order_index_.end()) { return; }
 
@@ -19,46 +31,48 @@ void OrderBook::erase_order_(const u64& order_ref_num) {
 
     if (side == Side::BID) {
         auto price_level_iter = bids_.find(price);
-        std::list<Order> orders_at_price_list = price_level_iter->second;
+        std::list<Order>& orders_at_price_list = price_level_iter->second;
         orders_at_price_list.erase(order_idx);
         if (price_level_iter->second.empty()) bids_.erase(price_level_iter); // If the price level is empty, erase the level
     } else {
         auto price_level_iter = asks_.find(price);
-        std::list<Order> orders_at_price = price_level_iter->second;
+        std::list<Order>& orders_at_price = price_level_iter->second;
         orders_at_price.erase(order_idx);
         if (price_level_iter->second.empty()) asks_.erase(price_level_iter); // If the price level is empty, erase the level
     }
+
+    order_index_.erase(iter);
 }
 
-OrderEvent OrderBook::cancel_or_delete_order(const u8 msg_type, const u64& order_ref_num, const u32& num_shares_to_cancel) {
+std::optional<BookUpdateType> OrderBook::cancel_or_delete_order(const u8 msg_type, const u64& order_ref_num, const u32& num_shares_to_cancel) {
     auto iter = order_index_.find(order_ref_num);
-    if (iter == order_index_.end()) { return ORDER_NOT_FOUND; }
+    if (iter == order_index_.end()) { return std::nullopt; }
 
     auto order_idx = iter->second;
 
-    OrderEvent event_type;
+    BookUpdateType event_type;
     if (NasdaqITCH::MsgType(msg_type) == NasdaqITCH::MsgType::ORDER_CANCEL_MSG) {
         order_idx->num_shares -= num_shares_to_cancel;
-        event_type = ORDER_PARTIALLY_CANCELLED;
+        event_type = BookUpdateType::CANCELLATION;
     } else if (NasdaqITCH::MsgType(msg_type) == NasdaqITCH::MsgType::ORDER_DELETE_MSG) {
         this->erase_order_(order_ref_num);
-        event_type = ORDER_DELETED;
+        event_type = BookUpdateType::DELETION;
     }
 
     return event_type;
 }
 
-[[nodiscard]] OrderEvent OrderBook::execute_order(const u64& order_ref_num, const u32& num_shares_executed) {
+[[nodiscard]] std::optional<BookUpdateType> OrderBook::execute_order(const u64& order_ref_num, const u32& num_shares_executed) {
     auto iter = order_index_.find(order_ref_num);
-    if (iter == order_index_.end()) { return ORDER_NOT_FOUND; } // Order was not found
+    if (iter == order_index_.end()) { return std::nullopt; } // Order was not found
 
     iter->second->num_shares -= num_shares_executed;
     if (iter->second->num_shares == 0) {
         this->erase_order_(iter->second->order_reference_num);
-        return ORDER_FULLY_EXECUTED;
+        return BookUpdateType::FULL_EXECUTION;
     }
 
-    return ORDER_PARTIALLY_EXECUTED;
+    return BookUpdateType::PARTIAL_EXECUTION;
 }
 
 void OrderBook::init_security_ref_info(
@@ -75,19 +89,17 @@ void OrderBook::init_security_ref_info(
                 sizeof(this->sec_ref_info.issue_sub_type));
 }
 
-void OrderBook::print_book_curr_state(const u32 seq_num,
-                                      BookUpdateType update_type,
-                                      const u64 order_reference_num) const {
+void OrderBook::print_book_curr_state(const BookUpdate& book_update) const {
 #ifndef _DEBUG
     if (strncmp(this->symbol.c_str(), "AAPL", 4)) { return; } // FIXME: Just for debugging with one symbol
 
     std::println("symbol: {}", this->symbol);
     std::println("Current status: {}", this->curr_status);
-    std::println("Update Type: {}", print_book_update_type(update_type));
-    std::println("Sequence Number: {}", seq_num);
+    std::println("Update Type: {}", print_book_update_type(book_update.update_type));
+    std::println("Sequence Number: {}", book_update.seq_num);
     std::println("----------------------------------------------------");
 
-    if (update_type == SECURITY_DEFINITON) {
+    if (book_update.update_type == SECURITY_DEFINITON) {
         std::println("Stock Locate:               {}",
                      this->sec_ref_info.stock_locate);
         std::println("Market Category:            {}",

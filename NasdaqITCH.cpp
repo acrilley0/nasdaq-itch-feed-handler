@@ -135,12 +135,12 @@ void NasdaqITCH::process_msg(std::unordered_map<u32, OrderBook> &books,
         auto it = books.find(incoming_msg.stock_locate);
         if (it != books.end()) {
             OrderBook &book = it->second;
-            book.add_order({seq_num, incoming_msg.stock_locate,
-                            incoming_msg.order_reference_num,
-                            (Side)incoming_msg.buy_sell_indic,
-                            incoming_msg.price, incoming_msg.num_shares,
-                            time_ns_to_hhmmss(incoming_msg.timestamp)});
-            book.print_book_curr_state(seq_num, BookUpdateType::ORDER_ADD, incoming_msg.order_reference_num);
+            BookUpdate update = book.add_order({seq_num, incoming_msg.stock_locate,
+                    incoming_msg.order_reference_num,
+                    (Side)incoming_msg.buy_sell_indic,
+                    incoming_msg.price, incoming_msg.num_shares,
+                    time_ns_to_hhmmss(incoming_msg.timestamp)});
+            book.print_book_curr_state(update);
         }
     } else if constexpr (std::is_same_v<MsgType,
                                         NasdaqITCH::OrderExecutedMsg>) {
@@ -150,15 +150,15 @@ void NasdaqITCH::process_msg(std::unordered_map<u32, OrderBook> &books,
         }
 
         OrderBook& book = it->second;
-        OrderEvent result =
+        std::optional<BookUpdateType> result =
             book.execute_order(incoming_msg.order_reference_num, incoming_msg.num_shares_executed);
-        if (result == ORDER_NOT_FOUND) {
+        if (result == std::nullopt) {
 #ifndef NDEBUG
             std::println("Error finding error when attemting to process execution, cancel, or deletion.");
 #endif
-        } else if (result == ORDER_FULLY_EXECUTED) {
+        } else if (result == BookUpdateType::FULL_EXECUTION) {
             book.print_book_curr_state(seq_num, BookUpdateType::FULL_EXECUTION, incoming_msg.order_reference_num);
-        } else if (result == ORDER_PARTIALLY_EXECUTED) {
+        } else if (result == BookUpdateType::PARTIAL_EXECUTION) {
             book.print_book_curr_state(seq_num, BookUpdateType::PARTIAL_EXECUTION, incoming_msg.order_reference_num);
         }
     } else if constexpr (std::is_same_v<MsgType, NasdaqITCH::OrderCancelMsg> || std::is_same_v<MsgType, NasdaqITCH::OrderDeleteMsg>) {
