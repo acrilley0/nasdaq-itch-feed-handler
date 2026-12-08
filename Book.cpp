@@ -1,5 +1,6 @@
 #include "Book.hpp"
 #include "NasdaqITCH.hpp"
+#include "Utils.hpp"
 
 BookUpdate OrderBook::add_order(const Order &order) {
     BookUpdate update{};
@@ -44,7 +45,7 @@ void OrderBook::erase_order_(const u64 order_ref_num) {
     order_index_.erase(iter);
 }
 
-std::optional<BookUpdate> OrderBook::cancel_or_delete_order(const u8 msg_type, const u32 seq_num, const u64 timestamp_ns, const u64& order_ref_num, const u32& num_shares_to_cancel) {
+std::optional<BookUpdate> OrderBook::cancel_or_delete_order(u8 msg_type, u32 seq_num, u64 timestamp_ns, u64 order_ref_num, u32 num_shares_to_cancel) {
     auto iter = order_index_.find(order_ref_num);
     if (iter == order_index_.end()) { return std::nullopt; }
 
@@ -70,7 +71,7 @@ std::optional<BookUpdate> OrderBook::cancel_or_delete_order(const u8 msg_type, c
     return update;
 }
 
-[[nodiscard]] std::optional<BookUpdate> OrderBook::execute_order(const u64& order_ref_num, const u32 seq_num, const u64 timestamp_ns, const u32& num_shares_executed) {
+[[nodiscard]] std::optional<BookUpdate> OrderBook::execute_order(u64 order_ref_num, u32 seq_num, u64 timestamp_ns, u32 num_shares_executed) {
     auto iter = order_index_.find(order_ref_num);
     if (iter == order_index_.end()) { return std::nullopt; } // Order was not found
 
@@ -96,7 +97,30 @@ std::optional<BookUpdate> OrderBook::cancel_or_delete_order(const u8 msg_type, c
     return update;
 }
 
-BookUpdate OrderBook::init_security_ref_info(const u32 seq_num, const NasdaqITCH::StockDirectoryMsg &stock_dir_msg) {
+std::optional<BookUpdate> OrderBook::replace_order(u32 seq_num, const NasdaqITCH::OrderReplaceMsg& order_replace_msg) {
+    auto iter = order_index_.find(order_replace_msg.orig_order_reference_num);
+    if (iter == order_index_.end()) { return std::nullopt; }
+
+    auto orderp = iter->second;
+    // Side, Symbol, and Attribution can not be changed by an "Order Replace" event
+    Side orig_side = orderp->side;
+    this->erase_order_(order_replace_msg.orig_order_reference_num);
+    BookUpdate update = this->add_order({
+        .seq_num             = seq_num,
+        .stock_locate        = order_replace_msg.stock_locate,
+        .order_reference_num = order_replace_msg.new_order_reference_num,
+        .side                = orig_side,
+        .price               = order_replace_msg.price,
+        .num_shares          = order_replace_msg.num_shares,
+        .time                = time_ns_to_hhmmss(order_replace_msg.timestamp),
+    });
+
+    update.update_type = ORDER_REPLACE;
+
+    return update;
+}
+
+BookUpdate OrderBook::init_security_ref_info(u32 seq_num, const NasdaqITCH::StockDirectoryMsg &stock_dir_msg) {
     std::memcpy(this->sec_ref_info.symbol, stock_dir_msg.stock,
                 sizeof(this->sec_ref_info.symbol));
     this->sec_ref_info.stock_locate = stock_dir_msg.stock_locate;
@@ -148,6 +172,14 @@ void OrderBook::print_book_curr_state(const BookUpdate& book_update) const {
             std::string_view(this->sec_ref_info.issue_sub_type,
                              sizeof(this->sec_ref_info.issue_sub_type)));
     } else { // We want to print the bids/asks currently on the book in most cases
+        if (book_update.update_type == ORDER_ADD) {
+            std::println("DESCRIPTION: order with reference number {} was added to the book", book_update.order_reference_num);
+        } else if (book_update.update_type == PARTIAL_EXECUTION) {
+            std::println("DESCRIPTION: order with reference number {} had {} shares executed", book_update.order_reference_num, book_update.shares_changed);
+        } else if (book_update.update_type == FULL_EXECUTION) {
+            std::println("DESCRIPTION: order with reference number {} was completely executed", book_update.order_reference_num);
+        }
+
         std::println("   BIDS:");
         u32 order_idx = 0;
         for (const auto &[price, orders] : this->bids_) {

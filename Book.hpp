@@ -16,6 +16,7 @@ enum BookUpdateType {
     SECURITY_DEFINITON,
     STOCK_TRADING_ACTION,
     ORDER_ADD,
+    ORDER_REPLACE,
     FULL_EXECUTION,
     PARTIAL_EXECUTION,
     CANCELLATION,
@@ -30,6 +31,8 @@ inline std::string print_book_update_type(BookUpdateType update_type) {
         return "Stock Trading Action";
     case ORDER_ADD:
         return "Order Add";
+    case ORDER_REPLACE:
+        return "Order Replaced";
     case FULL_EXECUTION:
         return "Order Fully Executed";
     case PARTIAL_EXECUTION:
@@ -68,6 +71,7 @@ struct BookUpdate {
 
 namespace NasdaqITCH {
 struct StockDirectoryMsg;
+struct OrderReplaceMsg;
 } // namespace NasdaqITCH
 
 class OrderBook {
@@ -82,10 +86,11 @@ class OrderBook {
           curr_status("") {}
 
     BookUpdate                              add_order(const Order& order);
-    [[nodiscard]] std::optional<BookUpdate> execute_order(const u64& order_ref_num, const u32 seq_num, const u64 timestamp_ns, const u32& num_shares_executed);
-    std::optional<BookUpdate>               cancel_or_delete_order(const u8 msg_type, const u32 seq_num, const u64 timestamp_ns, const u64& order_ref_num, const u32& num_shares_to_cancel);
+    [[nodiscard]] std::optional<BookUpdate> execute_order(u64 order_ref_num, u32 seq_num, u64 timestamp_ns, u32 num_shares_executed);
+    std::optional<BookUpdate>               cancel_or_delete_order(u8 msg_type, u32 seq_num, u64 timestamp_ns, u64 order_ref_num, u32 num_shares_to_cancel);
+    std::optional<BookUpdate>               replace_order(u32 seq_num, const NasdaqITCH::OrderReplaceMsg& order_replace_msg);
 
-    BookUpdate init_security_ref_info(const u32 seq_num, const NasdaqITCH::StockDirectoryMsg &stock_dir_msg);
+    BookUpdate init_security_ref_info(u32 seq_num, const NasdaqITCH::StockDirectoryMsg &stock_dir_msg);
     void       print_book_curr_state(const BookUpdate& book_update) const;
 
   private:

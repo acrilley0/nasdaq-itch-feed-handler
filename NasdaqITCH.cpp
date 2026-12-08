@@ -1,3 +1,4 @@
+#include <optional>
 #include <print>
 #include <stdint.h>
 #include <stdio.h>
@@ -81,6 +82,11 @@ int main() {
         case NasdaqITCH::MsgType::ORDER_DELETE_MSG: {
             assert(msg_size == 19);
             NasdaqITCH::process_msg<NasdaqITCH::OrderDeleteMsg>(books, msg, msg_size, seq_num);
+            break;
+        }
+        case NasdaqITCH::MsgType::ORDER_REPLACE_MSG: {
+            assert(msg_size == 35);
+            NasdaqITCH::process_msg<NasdaqITCH::OrderReplaceMsg>(books, msg, msg_size, seq_num);
             break;
         }
         default: {
@@ -172,6 +178,17 @@ void NasdaqITCH::process_msg(std::unordered_map<u32, OrderBook> &books,
         } else if constexpr (std::is_same_v<MsgType, NasdaqITCH::OrderDeleteMsg>) {
             std::optional<BookUpdate> update = book.cancel_or_delete_order((u8)NasdaqITCH::MsgType::ORDER_DELETE_MSG, seq_num, incoming_msg.timestamp, incoming_msg.order_reference_num, 0);
             if (update == std::nullopt) { return; }
+            book.print_book_curr_state(*update);
+        }
+    } else if constexpr (std::is_same_v<MsgType, NasdaqITCH::OrderReplaceMsg>) {
+        auto it = books.find(incoming_msg.stock_locate);
+        if (it == books.end()) {
+            return;
+        }
+
+        OrderBook& book = it->second;
+        std::optional<BookUpdate> update = book.replace_order(seq_num, incoming_msg);
+        if (update != std::nullopt) {
             book.print_book_curr_state(*update);
         }
     }
