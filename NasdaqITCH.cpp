@@ -112,9 +112,7 @@ void NasdaqITCH::process_msg(std::unordered_map<u32, OrderBook> &books,
     if constexpr (std::is_same_v<MsgType, NasdaqITCH::SystemEventMsg>) {
     } else if constexpr (std::is_same_v<MsgType,
                                         NasdaqITCH::StockDirectoryMsg>) {
-        OrderBook book_to_insert =
-            OrderBook(incoming_msg.stock_sym(), incoming_msg.stock_locate);
-        auto [it, inserted] = books.try_emplace(incoming_msg.stock_locate, book_to_insert);
+        auto [it, inserted] = books.try_emplace(incoming_msg.stock_locate, incoming_msg.stock_sym(), incoming_msg.stock_locate);
         OrderBook& book = it->second;
 #ifndef NDEBUG
         if (!inserted)

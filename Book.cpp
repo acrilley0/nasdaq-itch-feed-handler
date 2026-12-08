@@ -1,6 +1,5 @@
 #include "Book.hpp"
 #include "NasdaqITCH.hpp"
-#include <optional>
 
 BookUpdate OrderBook::add_order(const Order &order) {
     BookUpdate update{};
@@ -10,7 +9,6 @@ BookUpdate OrderBook::add_order(const Order &order) {
 
     order_index_.emplace(order.order_reference_num, std::prev(level.end()));
 
-    // FIXME: Might want to flesh out BookUpdate more and copy in more fields here
     update.update_type         = BookUpdateType::ORDER_ADD;
     update.side                = order.side;
     update.seq_num             = order.seq_num;
@@ -18,6 +16,7 @@ BookUpdate OrderBook::add_order(const Order &order) {
     update.order_reference_num = order.order_reference_num;
     update.price               = order.price;
     update.shares_remaining    = order.num_shares;
+    update.timestamp_ns        = order.time.to_duration().count();
 
     return update;
 }
@@ -51,7 +50,6 @@ std::optional<BookUpdate> OrderBook::cancel_or_delete_order(const u8 msg_type, c
 
     auto order_idx = iter->second;
 
-    // FIXME: Might want to flesh out BookUpdate more and copy in more fields here
     BookUpdate update{};
     update.seq_num             = seq_num;
     update.timestamp_ns        = timestamp_ns;
@@ -59,6 +57,7 @@ std::optional<BookUpdate> OrderBook::cancel_or_delete_order(const u8 msg_type, c
     update.stock_locate        = order_idx->stock_locate;
     update.order_reference_num = order_idx->order_reference_num;
     update.price               = order_idx->price;
+    update.shares_remaining    = order_idx->num_shares - num_shares_to_cancel;
 
     if (NasdaqITCH::MsgType(msg_type) == NasdaqITCH::MsgType::ORDER_CANCEL_MSG) {
         order_idx->num_shares -= num_shares_to_cancel;
@@ -78,11 +77,14 @@ std::optional<BookUpdate> OrderBook::cancel_or_delete_order(const u8 msg_type, c
     BookUpdate update{};
 
     iter->second->num_shares -= num_shares_executed;
-    update.seq_num          = seq_num;
-    update.timestamp_ns     = timestamp_ns;
-    update.price            = iter->second->price;
-    update.shares_remaining = iter->second->num_shares;
-    update.shares_changed   = num_shares_executed;
+
+    // FIXME: You don't fill in stock_locate or side in the update being created
+    update.order_reference_num = order_ref_num;
+    update.seq_num             = seq_num;
+    update.timestamp_ns        = timestamp_ns;
+    update.price               = iter->second->price;
+    update.shares_remaining    = iter->second->num_shares;
+    update.shares_changed      = num_shares_executed;
 
     if (iter->second->num_shares == 0) {
         this->erase_order_(iter->second->order_reference_num);
@@ -121,7 +123,7 @@ BookUpdate OrderBook::init_security_ref_info(const u32 seq_num, const NasdaqITCH
 }
 
 void OrderBook::print_book_curr_state(const BookUpdate& book_update) const {
-#ifndef _DEBUG
+#ifndef NDEBUG
     if (strncmp(this->symbol.c_str(), "AAPL", 4)) { return; } // FIXME: Just for debugging with one symbol
 
     std::println("symbol: {}", this->symbol);
