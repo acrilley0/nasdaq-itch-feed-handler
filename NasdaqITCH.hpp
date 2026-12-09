@@ -15,6 +15,7 @@ enum class MsgType : char {
     ORDER_CANCEL_MSG = 'X',
     ORDER_DELETE_MSG = 'D',
     ORDER_REPLACE_MSG = 'U',
+    TRADE_MSG         = 'P',
 };
 
 constexpr std::string_view msg_type_to_string(const MsgType t) {
@@ -35,6 +36,8 @@ constexpr std::string_view msg_type_to_string(const MsgType t) {
         return "Order Deleted";
     case MsgType::ORDER_REPLACE_MSG:
         return "Order Replaced";
+    case MsgType::TRADE_MSG:
+        return "Trade";
     }
     return "Unknown message type received";
 }
@@ -156,6 +159,20 @@ struct __attribute__((__packed__)) OrderReplaceMsg {
     be32 price;
 };
 static_assert(sizeof(OrderReplaceMsg) == 35);
+
+struct __attribute__((__packed__)) TradeMsg {
+    char msg_type; // 'P'
+    be16 stock_locate;
+    be16 tracking_num;
+    be48 timestamp;
+    be64 order_reference_num;
+    char buy_sell_indic;
+    be32 num_shares;
+    char stock[SYMBOL_LENGTH];
+    be32 price;
+    be64 match_number;
+};
+static_assert(sizeof(TradeMsg) == 44);
 
 template <typename T>
 void process_msg(std::unordered_map<u32, OrderBook> &books,

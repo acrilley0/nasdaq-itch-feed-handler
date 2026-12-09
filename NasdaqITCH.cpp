@@ -34,6 +34,7 @@ int main() {
     }
 
     std::unordered_map<u32, OrderBook> books;
+    const char* const end = base + file_info.st_size;
 
     u32 seq_num = 0;
     while (true) {
@@ -41,7 +42,9 @@ int main() {
         u16 msg_size = 0;
         std::memcpy(&msg_size, size_str_view.data(), sizeof(u16));
         msg_size = std::byteswap(msg_size);
-        if (!msg_size) {
+
+        // If the new messages size would cause us to read past the end of the file, we are done
+        if (msg_size == 0 || end - map - 2 < msg_size) {
             break;
         }
 
@@ -89,13 +92,12 @@ int main() {
             NasdaqITCH::process_msg<NasdaqITCH::OrderReplaceMsg>(books, msg, msg_size, seq_num);
             break;
         }
+        case NasdaqITCH::MsgType::TRADE_MSG: {
+            assert(msg_size == 44);
+            NasdaqITCH::process_msg<NasdaqITCH::TradeMsg>(books, msg, msg_size, seq_num);
+            break;
+        }
         default: {
-#ifndef NDEBUG
-            // std::println("Unknown message type received: {}",
-            // NasdaqITCH::msg_type_to_string(msg_type));
-#endif
-            close(fd);
-            // FIXME: What else should happen in this case?
             break;
         }
         }
@@ -103,6 +105,8 @@ int main() {
         map += msg_size + 2; // Move the pointer forward by the size of the
                              // message that we just processed
     }
+
+    close(fd);
 
     munmap((void *)base, file_info.st_size);
     return 0;
@@ -188,8 +192,17 @@ void NasdaqITCH::process_msg(std::unordered_map<u32, OrderBook> &books,
 
         OrderBook& book = it->second;
         std::optional<BookUpdate> update = book.replace_order(seq_num, incoming_msg);
-        if (update != std::nullopt) {
-            book.print_book_curr_state(*update);
+        if (update == std::nullopt) { return; }
+        book.print_book_curr_state(*update);
+    } else if constexpr (std::is_same_v<MsgType, NasdaqITCH::TradeMsg>) {
+        auto it = books.find(incoming_msg.stock_locate);
+        if (it == books.end()) {
+            return;
         }
+
+        OrderBook& book = it->second;
+        std::optional<BookUpdate> update = book.process_trade(seq_num, incoming_msg);
+        if (update == std::nullopt) { return; }
+        book.print_book_curr_state(*update);
     }
 }

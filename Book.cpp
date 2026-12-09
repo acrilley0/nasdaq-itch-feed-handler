@@ -136,6 +136,7 @@ BookUpdate OrderBook::init_security_ref_info(u32 seq_num, const NasdaqITCH::Stoc
         .timestamp_ns        = stock_dir_msg.timestamp,
         .order_reference_num = 0,
         .level_shares        = 0,
+        .running_trade_vol   = 0,
         .seq_num             = seq_num,
         .price               = 0,
         .shares_changed      = 0,
@@ -146,12 +147,32 @@ BookUpdate OrderBook::init_security_ref_info(u32 seq_num, const NasdaqITCH::Stoc
     };
 }
 
+
+BookUpdate OrderBook::process_trade(u32 seq_num, const NasdaqITCH::TradeMsg& trade_msg) {
+    this->running_trade_vol += trade_msg.num_shares;
+
+    return {
+        .timestamp_ns        = trade_msg.timestamp,
+        .order_reference_num = trade_msg.order_reference_num,
+        .level_shares        = 0,
+        .running_trade_vol   = this->running_trade_vol,
+        .seq_num             = seq_num,
+        .price               = trade_msg.price,
+        .shares_changed      = trade_msg.num_shares,
+        .shares_remaining    = 0,
+        .stock_locate        = trade_msg.stock_locate,
+        .update_type         = BookUpdateType::TRADE,
+        .side                = (Side)trade_msg.buy_sell_indic,
+    };
+}
+
 void OrderBook::print_book_curr_state(const BookUpdate& book_update) const {
 #ifndef NDEBUG
     if (strncmp(this->symbol.c_str(), "AAPL", 4)) { return; } // FIXME: Just for debugging with one symbol
 
     std::println("symbol: {}", this->symbol);
     std::println("Current status: {}", this->curr_status);
+    std::println("Trade Volume: {}", this->running_trade_vol);
     std::println("Update Type: {}", print_book_update_type(book_update.update_type));
     std::println("Sequence Number: {}", book_update.seq_num);
     std::println("----------------------------------------------------");
@@ -178,6 +199,8 @@ void OrderBook::print_book_curr_state(const BookUpdate& book_update) const {
             std::println("DESCRIPTION: order with reference number {} had {} shares executed", book_update.order_reference_num, book_update.shares_changed);
         } else if (book_update.update_type == FULL_EXECUTION) {
             std::println("DESCRIPTION: order with reference number {} was completely executed", book_update.order_reference_num);
+        } else if (book_update.update_type == TRADE) {
+            std::printf("DESCRIPTION: non-visible order had a trade for %d shares at %u.%04u\n", book_update.shares_changed, book_update.price / 10000, book_update.price % 10000);
         }
 
         std::println("   BIDS:");
