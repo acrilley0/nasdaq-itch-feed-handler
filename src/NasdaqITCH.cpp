@@ -36,6 +36,14 @@ int main() {
     std::unordered_map<u32, OrderBook> books;
     const char* const end = base + file_info.st_size;
 
+    auto shm_obj = Utility::init_or_grab_shm_area(bipc::create_only); // removes any old segment, creates a fresh one
+    if (!shm_obj) {
+        std::println(stderr, "Failed to create shm: {}", shm_obj.error().what());
+        return 1;
+    }
+    bipc::mapped_region shm_region(*shm_obj, bipc::read_write);
+    Ring* ring = std::construct_at(static_cast<Ring*>(shm_region.get_address()));
+
     u32 seq_num = 0;
     while (true) {
         std::string_view size_str_view(map, 2);
@@ -54,47 +62,47 @@ int main() {
         switch (msg_type) {
         case NasdaqITCH::MsgType::SYSTEM_EVENT_MSG: {
             assert(msg_size == 12);
-            NasdaqITCH::process_msg<NasdaqITCH::SystemEventMsg>(books, msg, msg_size, seq_num);
+            NasdaqITCH::process_msg<NasdaqITCH::SystemEventMsg>(books, ring, msg, msg_size, seq_num);
             break;
         }
         case NasdaqITCH::MsgType::STOCK_TRADING_ACTION_MSG: {
             assert(msg_size == 25);
-            NasdaqITCH::process_msg<NasdaqITCH::StockTradingActionMsg>(books, msg, msg_size, seq_num);
+            NasdaqITCH::process_msg<NasdaqITCH::StockTradingActionMsg>(books, ring, msg, msg_size, seq_num);
             break;
         }
         case NasdaqITCH::MsgType::STOCK_DIRECTORY_MSG: {
             assert(msg_size == 39);
-            NasdaqITCH::process_msg<NasdaqITCH::StockDirectoryMsg>(books, msg, msg_size, seq_num);
+            NasdaqITCH::process_msg<NasdaqITCH::StockDirectoryMsg>(books, ring, msg, msg_size, seq_num);
             break;
         }
         case NasdaqITCH::MsgType::ADD_ORDER_MSG: {
             assert(msg_size == 36);
-            NasdaqITCH::process_msg<NasdaqITCH::AddOrderMsg>(books, msg, msg_size, seq_num);
+            NasdaqITCH::process_msg<NasdaqITCH::AddOrderMsg>(books, ring, msg, msg_size, seq_num);
             break;
         }
         case NasdaqITCH::MsgType::ORDER_EXECUTED_MSG: {
             assert(msg_size == 31);
-            NasdaqITCH::process_msg<NasdaqITCH::OrderExecutedMsg>(books, msg, msg_size, seq_num);
+            NasdaqITCH::process_msg<NasdaqITCH::OrderExecutedMsg>(books, ring, msg, msg_size, seq_num);
             break;
         }
         case NasdaqITCH::MsgType::ORDER_CANCEL_MSG: {
             assert(msg_size == 23);
-            NasdaqITCH::process_msg<NasdaqITCH::OrderCancelMsg>(books, msg, msg_size, seq_num);
+            NasdaqITCH::process_msg<NasdaqITCH::OrderCancelMsg>(books, ring, msg, msg_size, seq_num);
             break;
         }
         case NasdaqITCH::MsgType::ORDER_DELETE_MSG: {
             assert(msg_size == 19);
-            NasdaqITCH::process_msg<NasdaqITCH::OrderDeleteMsg>(books, msg, msg_size, seq_num);
+            NasdaqITCH::process_msg<NasdaqITCH::OrderDeleteMsg>(books, ring, msg, msg_size, seq_num);
             break;
         }
         case NasdaqITCH::MsgType::ORDER_REPLACE_MSG: {
             assert(msg_size == 35);
-            NasdaqITCH::process_msg<NasdaqITCH::OrderReplaceMsg>(books, msg, msg_size, seq_num);
+            NasdaqITCH::process_msg<NasdaqITCH::OrderReplaceMsg>(books, ring, msg, msg_size, seq_num);
             break;
         }
         case NasdaqITCH::MsgType::TRADE_MSG: {
             assert(msg_size == 44);
-            NasdaqITCH::process_msg<NasdaqITCH::TradeMsg>(books, msg, msg_size, seq_num);
+            NasdaqITCH::process_msg<NasdaqITCH::TradeMsg>(books, ring, msg, msg_size, seq_num);
             break;
         }
         default: {
@@ -114,6 +122,7 @@ int main() {
 
 template <typename MsgType>
 void NasdaqITCH::process_msg(std::unordered_map<u32, OrderBook> &books,
+                             Ring* shm_ring,
                              std::string_view msg, const std::size_t nbytes,
                              const u32 seq_num) {
     MsgType incoming_msg{};
@@ -130,6 +139,7 @@ void NasdaqITCH::process_msg(std::unordered_map<u32, OrderBook> &books,
 #endif
         BookUpdate update = book.init_security_ref_info(seq_num, incoming_msg);
         book.print_book_curr_state(update);
+        publish(shm_ring, update);
     } else if constexpr (std::is_same_v<MsgType,
                                         NasdaqITCH::StockTradingActionMsg>) {
         if (!books.count(incoming_msg.stock_locate)) {

@@ -178,6 +178,7 @@ static_assert(sizeof(TradeMsg) == 44);
 
 template <typename T>
 void process_msg(std::unordered_map<u32, OrderBook> &books,
+                 Ring* shm_ring,
                  std::string_view msg, const std::size_t nbytes,
                  const u32 seq_num);
 }; // namespace NasdaqITCH

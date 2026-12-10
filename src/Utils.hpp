@@ -18,6 +18,8 @@
 #include <boost/interprocess/shared_memory_object.hpp>
 #include <boost/interprocess/mapped_region.hpp>
 
+#include "BookUpdate.hpp"
+
 using u8 = uint8_t;
 using u16 = uint16_t;
 using u32 = uint32_t;
@@ -90,25 +92,24 @@ namespace Utility {
             // This function can be called in two different ways:
             // 1. T == bipc::create_only_t -> this means we create the shared memory object
             // 2. T == bipc::read_only_t   -> this means the shm object has already been created and we need to grab it
-            const char* shm_region_name = "message_queue";
 
             // FIXME: When the heck do I call shm_remove on the region???
             if (std::is_same_v<T, bipc::create_only_t>) {
-                bipc::shared_memory_object::remove(shm_region_name);
+                bipc::shared_memory_object::remove(SHM_NAME);
             }
 
             bipc::shared_memory_object shm;
 
             if constexpr (std::is_same_v<T, bipc::create_only_t>) {
                 try {
-                    shm = bipc::shared_memory_object(action, shm_region_name, bipc::read_write);
-                    shm.truncate(1000); // FIXME: How big should the region be?
+                    shm = bipc::shared_memory_object(action, SHM_NAME, bipc::read_write);
+                    shm.truncate(sizeof(Ring));
                 } catch (bipc::interprocess_exception& e) {
                     return std::unexpected(e);
                 }
             } else if constexpr (std::is_same_v<T, bipc::open_only_t>) {
                 try {
-                    shm = bipc::shared_memory_object(action, shm_region_name, bipc::read_only);
+                    shm = bipc::shared_memory_object(action, SHM_NAME, bipc::read_write);
                 } catch (bipc::interprocess_exception& e) {
                     return std::unexpected(e);
                 }
@@ -116,4 +117,18 @@ namespace Utility {
 
             return shm;
         }
+
+    // This function's job is to decide what to do when the buffer is filled
+    // For now, the updates will be dropped and the count of dropped updates will be printed
+    inline void publish(Ring* ring, const BookUpdate& update) {
+        if (!ring->push(update)) {
+            // Ring full: reader is slow or not attached. For now, drop and count it.
+            static u64 dropped = 0;
+            if ((++dropped & 0xFFFF) == 1)
+                std::println(stderr, "ring full, dropped {} updates", dropped);
+        }
+
+        // NOTE: You could also do the following in order to spin until the next update is ready instead of just counting dropped updates
+        // while (!ring->push(update) { _mm_pause(); }
+    }
 };
