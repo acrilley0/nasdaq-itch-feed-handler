@@ -4,6 +4,8 @@
 #include <cassert>
 #include <string_view>
 
+using namespace Utility;
+
 namespace NasdaqITCH {
 
 enum class MsgType : char {
